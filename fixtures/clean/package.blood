@@ -1,0 +1,9 @@
+Package {
+    name: "clean"
+    version: "0.1.0"
+    entry: "clean.main"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net] }
+        Dep { name: "flow", source: .Git { url: "https://github.com/mgschiebel/flow.git", tag: "v0.1.0" } }
+    ]
+}

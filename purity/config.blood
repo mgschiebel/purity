@@ -1,0 +1,105 @@
+namespace purity
+
+// `purity.config.blood` at the repo root names what is allowed besides pure
+// `.blood` source and official Blood packages. Missing file means defaults.
+pub struct Config {
+    allow_urls: Vec<str>
+    allow_owners: Vec<str>
+    allow_ffi: Vec<str>
+    allow_files: Vec<str>
+    ignore: Vec<str>
+}
+
+pub fn Config.default() -> Config {
+    Config {
+        allow_urls: ["https://github.com/anomalyco/blood.git"]
+        allow_owners: []
+        allow_ffi: []
+        allow_files: []
+        ignore: []
+    }
+}
+
+fn strings(n: Node, key: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    match n.field(key) {
+        Option.Some(Val.List(items)) => {
+            for it in move items {
+                match it {
+                    Val.Text(s) => out.push(s),
+                    Val.Sym(s) => out.push(s),
+                    _ => {},
+                }
+            }
+        }
+        _ => {},
+    }
+    out
+}
+
+fn Config.from_node(n: Node) -> Config {
+    let c = Config.default()
+    if n.has("allow_urls") { c.allow_urls = strings(n, "allow_urls") }
+    if n.has("allow_owners") { c.allow_owners = strings(n, "allow_owners") }
+    if n.has("allow_ffi") { c.allow_ffi = strings(n, "allow_ffi") }
+    if n.has("allow_files") { c.allow_files = strings(n, "allow_files") }
+    if n.has("ignore") { c.ignore = strings(n, "ignore") }
+    c
+}
+
+pub fn Config.url_allowed(c: Config, url: str) -> bool {
+    for u in c.allow_urls {
+        if u == url { return true }
+    }
+    for o in c.allow_owners {
+        if url.starts_with(o) { return true }
+    }
+    false
+}
+
+pub fn Config.ffi_allowed(c: Config, name: str) -> bool {
+    for n in c.allow_ffi {
+        if n == name { return true }
+    }
+    false
+}
+
+pub fn Config.file_allowed(c: Config, rel: str) -> bool {
+    for f in c.allow_files {
+        if rel == f || rel.ends_with("/$f") { return true }
+    }
+    false
+}
+
+pub fn Config.ignored(c: Config, rel: str) -> bool {
+    if rel.starts_with(".git/") { return true }
+    for p in c.ignore {
+        if rel.starts_with(p) { return true }
+    }
+    false
+}
+
+pub fn load_config(root: str) -> Config needs { std.sys.Fs } {
+    let path = std.path.join(root, "purity.config.blood")
+    if !(std.sys.Fs.exists(path) ?? false) { return Config.default() }
+    let src = std.sys.Fs.read_text(path) ?? ""
+    if src.is_empty() { return Config.default() }
+    let n = parse(src) ?? return Config.default()
+    Config.from_node(n)
+}
+
+test "config defaults allow only the official repo" {
+    let c = Config.default()
+    assert c.url_allowed("https://github.com/anomalyco/blood.git")
+    assert !c.url_allowed("https://github.com/someone/else.git")
+    assert !c.ffi_allowed("ui")
+}
+
+test "config parses overrides" {
+    let n = parse("Config {\n  allow_owners: [\"https://github.com/mgschiebel/\"]\n  allow_files: [\"web/boot.js\"]\n  ignore: [\"fixtures/\"]\n}\n")?
+    let c = Config.from_node(n)
+    assert c.url_allowed("https://github.com/mgschiebel/flow.git")
+    assert c.url_allowed("https://github.com/anomalyco/blood.git")
+    assert c.file_allowed("app/web/boot.js")
+    assert c.ignored("fixtures/x/package.blood")
+}

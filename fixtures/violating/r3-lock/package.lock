@@ -1,0 +1,22 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "flow"
+      url: "https://github.com/mgschiebel/flow.git"
+      version: "0.1.0"
+      ref: "refs/heads/main"
+      commit: "0123456"
+      hash: "blake3:notahash"
+      path: "."
+    }
+    LockedDep {
+      name: "flow"
+      url: "https://github.com/mgschiebel/flow.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "0123456789abcdef0123456789abcdef01234567"
+      hash: "blake3:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      path: "."
+    }
+  ]
+}

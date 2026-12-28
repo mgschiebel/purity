@@ -1,0 +1,5 @@
+namespace r2_url
+
+pub fn ok() -> bool {
+    true
+}

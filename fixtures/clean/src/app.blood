@@ -1,0 +1,5 @@
+namespace clean
+
+pub fn main() -> () {
+    std.os.print("clean\n")
+}

@@ -1,0 +1,103 @@
+# purity rules
+
+`purity` checks that a Blood project's **deliverable** is pure Blood. The
+deliverable is the application source, the test source (tests are deliverable
+source), the Blood package manifests and `package.lock`. Documentation, CI and
+infrastructure config are outside the rule; so are declared generated
+artifacts.
+
+Run `purity [DIR] [--json]`. Outcomes: `pass` (exit 0), `fail` (exit 1, a rule
+was broken), `blocked` (exit 2, the rule could not be evaluated — for example a
+git dependency with no lockfile).
+
+## Configuration
+
+`purity.config.blood` in the target repo root. Missing file means defaults.
+
+```blood
+Config {
+    allow_urls: ["https://github.com/anomalyco/blood.git"]  // replaces the default
+    allow_owners: ["https://github.com/mgschiebel/"]        // url prefixes
+    allow_ffi: ["ui"]                                       // dep names allowed FFI
+    allow_files: ["web/boot.js"]                            // generated artifacts
+    ignore: ["fixtures/"]                                   // path prefixes, not deliverable
+}
+```
+
+## R1 — source purity
+
+Every file in the deliverable is `.blood`. A non-`.blood` file fails unless it
+is one of:
+
+- **infrastructure**, matched by basename anywhere or by prefix: `README.md`,
+  `LICENSE`, `AGENTS.md`, `.gitignore`, `.gitattributes`, `package.lock`,
+  `purity.config.blood`; `docs/`, `.github/`, `ci/`, `deploy/`, `k8s/`.
+- **ignored** by `Config.ignore` (paths the repo declares not deliverable).
+- **a declared generated artifact** in `Config.allow_files`, e.g. the
+  WebAssembly loader bootstrap.
+
+`.blood/` and `target/` (build output) and `.git/` are always skipped.
+
+## R2 — dependency allowlist
+
+Each dependency declared in a member `package.blood` must be one of:
+
+- `source: .Blood` — an official Blood package at the compiler's release tag.
+- no `source` — a workspace member.
+- `source: .Path { path }` — a directory that resolves to a workspace member.
+- `source: .Git { url, tag | rev }` — a repo whose URL is allowed by
+  `Config.allow_urls` or `Config.allow_owners`, pinned to a tag or a 40-hex
+  commit. A `branch` dependency fails: branches are not reproducible.
+
+Every `LockedDep.url` in `package.lock` must pass the same URL allowlist, which
+catches a transitive dependency that pulled in something unexpected.
+
+## R3 — lockfile policy
+
+- A git dependency declared with no `package.lock` is **blocked**, not a pass.
+- Every lock entry needs a 40-hex lowercase `commit`, a
+  `hash: "blake3:<64 hex>"`, and an `https://` URL.
+- `ref`, when present, is `refs/tags/v…` or a 40-hex commit. `refs/heads/…`
+  fails.
+- Duplicate lock entry names fail.
+- A declared git dependency with no lock entry fails (lockfile drift).
+
+## R4 — FFI boundary
+
+The decided boundary allows FFI only in official `pkg/ui`'s inert native block
+(never compiled for wasm) and at the browser JS import boundary. So:
+
+- `ffi: Ffi {}` in one of our own packages fails unless that package name is in
+  `Config.allow_ffi`.
+- `allow_ffi: true` on a declared dependency, a lock entry, or a workspace
+  `Grant` fails unless the target dependency is in `Config.allow_ffi`.
+- `allow_callbacks` on a lock entry follows the same rule.
+
+`shortcut:` source text is not scanned for `extern`/`@export` yet; the manifest
+and lockfile declarations are the enforced boundary. Add a source scan when a
+repo starts writing FFI in `.blood` files.
+
+## Fixtures
+
+`fixtures/` holds one real repo tree per case, and `purity_tests.blood` pins
+each one:
+
+| fixture | expected |
+| --- | --- |
+| `clean` | pass, every rule |
+| `clean-ffi` | pass; `allow_ffi` on `ui` and a generated bootstrap allowed |
+| `violating/r1-source` | R1 fail, everything else pass |
+| `violating/r2-url` | R2 fail, everything else pass |
+| `violating/r3-lock` | R3 fail (branch ref, short commit, bad hash, duplicate, drift) |
+| `violating/r4-ffi` | R4 fail (own `ffi:` block, unpermitted `allow_ffi`) |
+| `blocked/no-lock` | R3 blocked, exit 2 |
+
+## Local CI
+
+```sh
+ci/check.sh
+```
+
+Runs `blood check`, `blood test`, builds the CLI, self-checks this repo, and
+asserts the exit status of every fixture. No GitHub Actions: the local run and
+its output are the verification artifact.

@@ -1,0 +1,52 @@
+namespace purity
+
+/// Checks that a Blood project deliverable is pure Blood.
+/// Usage: purity [DIR] [--json]
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let target = "."
+    let json = false
+    for i in 0..args.len() {
+        let a = args[i].clone()
+        if a == "--json" {
+            json = true
+        } else if a == "--help" || a == "-h" {
+            std.sys.Stdio.write_out("usage: purity [DIR] [--json]\n")?
+            return 0
+        } else if a.starts_with("-") {
+            std.sys.Stdio.eprintln("purity: unknown option $a")
+            return 2
+        } else {
+            target = a
+        }
+    }
+    if !(std.sys.Fs.exists(target) ?? false) {
+        std.sys.Stdio.eprintln("purity: no such directory: $target")
+        return 2
+    }
+
+    let cfg = load_config(target)
+    let project = load_project(target)
+    let checks = Vec.new<Check>()
+    if project.blocked.is_empty() {
+        checks.push(check_source(target.clone(), cfg))
+        checks.push(check_deps(project, cfg))
+        checks.push(check_lock(project, cfg))
+        checks.push(check_ffi(project, cfg))
+    } else {
+        let c = Check.new("R0", "project")
+        c.block("", project.blocked.clone())
+        checks.push(c)
+    }
+    let report = Report { target: target.clone(), checks }
+    if json {
+        std.sys.Stdio.write_out("${Report.json(report)}\n")?
+    } else {
+        std.sys.Stdio.write_out(Report.human(report))?
+    }
+    match Report.status(report) {
+        Status.Pass => 0,
+        Status.Fail => 1,
+        Status.Blocked => 2,
+    }
+}

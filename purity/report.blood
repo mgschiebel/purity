@@ -1,0 +1,43 @@
+namespace purity
+
+// Outcomes: pass (nothing found), fail (a rule was broken), blocked (the rule
+// could not be evaluated, e.g. a missing or unparsable lockfile).
+@derive(Eq, Show)
+pub enum Status {
+    Pass
+    Fail
+    Blocked
+}
+
+pub struct Finding {
+    path: str
+    message: str
+    blocked: bool
+}
+
+pub struct Check {
+    rule: str
+    title: str
+    findings: Vec<Finding>
+}
+
+pub fn Check.new(move rule: str, move title: str) -> Check {
+    Check { rule, title, findings: Vec.new<Finding>() }
+}
+
+pub fn Check.fail(mut c: Check, move path: str, move message: str) {
+    c.findings.push(Finding { path, message, blocked: false })
+}
+
+pub fn Check.block(mut c: Check, move path: str, move message: str) {
+    c.findings.push(Finding { path, message, blocked: true })
+}
+
+pub fn Check.status(c: Check) -> Status {
+    let blocked = false
+    let failed = false
+    for f in c.findings {
+        if f.blocked { blocked = true } else { failed = true }
+    }
+    if blocked { Status.Blocked } else if failed { Status.Fail } else { Status.Pass }
+}

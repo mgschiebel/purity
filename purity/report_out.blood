@@ -1,0 +1,64 @@
+namespace purity
+
+pub struct Report {
+    target: str
+    checks: Vec<Check>
+}
+
+pub fn status_name(s: Status) -> str {
+    match s {
+        Status.Pass => "pass",
+        Status.Fail => "fail",
+        Status.Blocked => "blocked",
+    }
+}
+
+pub fn Report.status(r: Report) -> Status {
+    let blocked = false
+    let failed = false
+    for c in r.checks {
+        match Check.status(c) {
+            Status.Blocked => blocked = true,
+            Status.Fail => failed = true,
+            Status.Pass => {},
+        }
+    }
+    if blocked { Status.Blocked } else if failed { Status.Fail } else { Status.Pass }
+}
+
+pub fn Report.human(r: Report) -> str {
+    let out = "purity: ${r.target}\n"
+    for c in r.checks {
+        out.push("  ${c.rule} ${c.title}: ${status_name(Check.status(c))}\n")
+        for f in c.findings {
+            let kind = if f.blocked { "blocked" } else { "fail" }
+            out.push("    $kind  ${f.path}  ${f.message}\n")
+        }
+    }
+    out.push("outcome: ${status_name(Report.status(r))}\n")
+    out
+}
+
+fn esc(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t")
+}
+
+pub fn Report.json(r: Report) -> str {
+    let out = "{\"tool\":\"purity\",\"target\":\"${esc(r.target)}\",\"outcome\":\"${status_name(Report.status(r))}\",\"checks\":["
+    let first = true
+    for c in r.checks {
+        if !first { out.push(",") }
+        first = false
+        out.push("{\"rule\":\"${esc(c.rule)}\",\"title\":\"${esc(c.title)}\",\"status\":\"${status_name(Check.status(c))}\",\"findings\":[")
+        let ffirst = true
+        for f in c.findings {
+            if !ffirst { out.push(",") }
+            ffirst = false
+            let kind = if f.blocked { "blocked" } else { "fail" }
+            out.push("{\"status\":\"$kind\",\"path\":\"${esc(f.path)}\",\"message\":\"${esc(f.message)}\"}")
+        }
+        out.push("]}")
+    }
+    out.push("]}")
+    out
+}

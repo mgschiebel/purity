@@ -1,0 +1,5 @@
+Package {
+    name: "purity"
+    version: "0.1.0"
+    entry: "purity.main"
+}

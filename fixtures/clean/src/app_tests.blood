@@ -1,0 +1,5 @@
+namespace clean
+
+test "runs" {
+    assert true
+}

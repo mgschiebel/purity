@@ -1,0 +1,8 @@
+Package {
+    name: "r3-lock"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "flow", source: .Git { url: "https://github.com/mgschiebel/flow.git", branch: "main" } }
+        Dep { name: "unlocked", source: .Git { url: "https://github.com/mgschiebel/unlocked.git", tag: "v0.1.0" } }
+    ]
+}

@@ -1,0 +1,5 @@
+namespace no_lock
+
+pub fn ok() -> bool {
+    true
+}

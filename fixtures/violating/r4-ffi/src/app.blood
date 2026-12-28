@@ -1,0 +1,5 @@
+namespace r4_ffi
+
+pub fn ok() -> bool {
+    true
+}

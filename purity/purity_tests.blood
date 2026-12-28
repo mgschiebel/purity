@@ -1,0 +1,120 @@
+namespace purity
+
+// Fixtures are real repo trees under `fixtures/`; each test pins the rule that
+// must fire there, so a rule change cannot silently loosen the checker.
+
+fn find_root() -> str needs { std.sys.Env, std.sys.Fs } {
+    let start = std.sys.Env.var("PWD") ?? "."
+    loop (d: str = start) {
+        if (std.sys.Fs.exists(std.path.join(d.clone(), "workspace.blood")) ?? false) { break d }
+        match try { std.path.parent(d.clone())? } {
+            .Ok(up) => if up == d { break d } else { continue(up) },
+            .Err(_) => break d,
+        }
+    }
+}
+
+fn fixture(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    std.path.join(find_root(), "fixtures/$name")
+}
+
+test "clean fixture passes every rule" {
+    provide { std.sys.Host } {
+        let dir = fixture("clean")
+        let cfg = load_config(dir.clone())
+        let p = load_project(dir.clone())
+        assert p.blocked.is_empty()
+        assert check_source(dir.clone(), cfg).status() == Status.Pass
+        assert check_deps(p, cfg).status() == Status.Pass
+        assert check_lock(p, cfg).status() == Status.Pass
+        assert check_ffi(p, cfg).status() == Status.Pass
+    }
+}
+
+test "allowed ffi and generated bootstrap pass" {
+    provide { std.sys.Host } {
+        let dir = fixture("clean-ffi")
+        let cfg = load_config(dir.clone())
+        let p = load_project(dir.clone())
+        assert check_source(dir.clone(), cfg).status() == Status.Pass
+        assert check_ffi(p, cfg).status() == Status.Pass
+    }
+}
+
+test "r1 fixture fails only source purity" {
+    provide { std.sys.Host } {
+        let dir = fixture("violating/r1-source")
+        let cfg = load_config(dir.clone())
+        let p = load_project(dir.clone())
+        let c = check_source(dir.clone(), cfg)
+        assert c.status() == Status.Fail
+        assert c.findings.len() == 1
+        assert c.findings[0].path == "src/helper.rs"
+        assert check_deps(p, cfg).status() == Status.Pass
+        assert check_lock(p, cfg).status() == Status.Pass
+    }
+}
+
+test "r2 fixture fails only the allowlist" {
+    provide { std.sys.Host } {
+        let dir = fixture("violating/r2-url")
+        let cfg = load_config(dir.clone())
+        let p = load_project(dir.clone())
+        assert check_source(dir.clone(), cfg).status() == Status.Pass
+        assert check_deps(p, cfg).status() == Status.Fail
+        assert check_lock(p, cfg).status() == Status.Pass
+    }
+}
+
+test "r3 fixture fails lockfile policy" {
+    provide { std.sys.Host } {
+        let dir = fixture("violating/r3-lock")
+        let cfg = load_config(dir.clone())
+        let p = load_project(dir.clone())
+        let c = check_lock(p, cfg)
+        assert c.status() == Status.Fail
+        assert c.findings.len() == 5
+        assert check_deps(p, cfg).status() == Status.Fail
+    }
+}
+
+test "r4 fixture fails the ffi boundary" {
+    provide { std.sys.Host } {
+        let dir = fixture("violating/r4-ffi")
+        let cfg = load_config(dir.clone())
+        let p = load_project(dir.clone())
+        let c = check_ffi(p, cfg)
+        assert c.status() == Status.Fail
+        assert c.findings.len() == 3
+        assert check_source(dir.clone(), cfg).status() == Status.Pass
+    }
+}
+
+test "missing lockfile blocks instead of failing" {
+    provide { std.sys.Host } {
+        let dir = fixture("blocked/no-lock")
+        let cfg = load_config(dir.clone())
+        let p = load_project(dir.clone())
+        assert check_lock(p, cfg).status() == Status.Blocked
+        assert check_deps(p, cfg).status() == Status.Pass
+    }
+}
+
+test "report outcomes and json" {
+    provide { std.sys.Host } {
+        let dir = fixture("violating/r1-source")
+        let cfg = load_config(dir.clone())
+        let p = load_project(dir.clone())
+        let checks = Vec.new<Check>()
+        checks.push(check_source(dir.clone(), cfg))
+        checks.push(check_deps(p, cfg))
+        let r = Report { target: "fixture", checks }
+        assert Report.status(r) == Status.Fail
+        let human = Report.human(r)
+        assert human.contains("outcome: fail")
+        let json = Report.json(r)
+        assert json.contains("\"outcome\":\"fail\"")
+        assert json.contains("\"rule\":\"R1\"")
+        assert json.contains("non-.blood file in deliverable source")
+    }
+}

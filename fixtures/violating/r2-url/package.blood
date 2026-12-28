@@ -1,0 +1,5 @@
+Package {
+    name: "r2-url"
+    version: "0.1.0"
+    deps: [Dep { name: "evil", source: .Git { url: "https://github.com/someone-else/evil.git", tag: "v1.0.0" } }]
+}

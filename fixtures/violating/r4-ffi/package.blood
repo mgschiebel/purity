@@ -1,0 +1,6 @@
+Package {
+    name: "r4-ffi"
+    version: "0.1.0"
+    ffi: Ffi {}
+    deps: [Dep { name: "http", source: .Blood, allow_ffi: true }]
+}

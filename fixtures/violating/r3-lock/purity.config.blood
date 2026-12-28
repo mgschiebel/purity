@@ -1,0 +1,3 @@
+Config {
+    allow_owners: ["https://github.com/mgschiebel/"]
+}

@@ -1,0 +1,248 @@
+namespace purity
+
+// A tolerant reader for the Blood literal subset used by `package.blood`,
+// `workspace.blood` and `package.lock`. Deliberately independent of the
+// compiler: purity must not trust the toolchain it is checking.
+//
+// shortcut: strings are kept raw (escapes not decoded), no numbers, unknown
+// punctuation is skipped; add decoding if a manifest ever needs it.
+
+pub enum Val {
+    Text(str)
+    Sym(str)
+    List(Vec<Val>)
+    Node(Node)
+}
+
+pub struct Field {
+    key: str
+    value: Val
+}
+
+pub struct Node {
+    tag: str
+    fields: Vec<Field>
+}
+
+enum Tok {
+    Ident(str)
+    Str(str)
+    Punct(u8)
+}
+
+fn ident_start(c: u8) -> bool {
+    if c >= 97 && c <= 122 { true } else if c >= 65 && c <= 90 { true } else { c == 95 || c == 46 }
+}
+
+fn ident_part(c: u8) -> bool {
+    ident_start(c) || (c >= 48 && c <= 57) || c == 45
+}
+
+fn punct(c: u8) -> bool {
+    c == 123 || c == 125 || c == 91 || c == 93 || c == 58 || c == 44 || c == 61
+}
+
+fn tokenize(src: str) -> Vec<Tok> fails { std.Malformed } {
+    let out = Vec.new<Tok>()
+    let n = src.len()
+    loop (i: u64 = 0) {
+        if i >= n { break }
+        let c = src.byte(i)
+        if c == 32 || c == 9 || c == 10 || c == 13 {
+            continue(i + 1)
+        }
+        if c == 47 && i + 1 < n && src.byte(i + 1) == 47 {
+            let k = loop (j: u64 = i + 2) {
+                if j >= n { break j }
+                if src.byte(j) == 10 { break j }
+                continue(j + 1)
+            }
+            continue(k)
+        }
+        if c == 34 {
+            let e = loop (j: u64 = i + 1) {
+                if j >= n { fail std.Malformed { at: j } }
+                if src.byte(j) == 92 { continue(j + 2) }
+                if src.byte(j) == 34 { break j }
+                continue(j + 1)
+            }
+            out.push(Tok.Str(src[i + 1..e].clone()))
+            continue(e + 1)
+        }
+        if ident_start(c) {
+            let e = loop (j: u64 = i) {
+                if j >= n { break j }
+                if ident_part(src.byte(j)) { continue(j + 1) }
+                break j
+            }
+            let start = if c == 46 { i + 1 } else { i }
+            out.push(Tok.Ident(src[start..e].clone()))
+            continue(e)
+        }
+        if punct(c) {
+            out.push(Tok.Punct(c))
+            continue(i + 1)
+        }
+        continue(i + 1)
+    }
+    out
+}
+
+struct Reader {
+    toks: Vec<Tok>
+    i: u64
+}
+
+fn Reader.new(move toks: Vec<Tok>) -> Reader {
+    Reader { toks, i: 0 }
+}
+
+fn Reader.peek(r: Reader) -> Option<Tok> {
+    if r.i < r.toks.len() { Option.Some(r.toks[r.i].clone()) } else { Option.None }
+}
+
+fn Reader.bump(mut r: Reader) {
+    if r.i < r.toks.len() { r.i = r.i + 1 }
+}
+
+fn Reader.eat_punct(mut r: Reader, c: u8) -> bool {
+    match r.peek() {
+        Option.Some(Tok.Punct(g)) => if g == c { r.bump(); true } else { false },
+        _ => false,
+    }
+}
+
+fn Reader.expect_ident(mut r: Reader) -> str fails { std.Malformed } {
+    match r.peek() {
+        Option.Some(Tok.Ident(s)) => { r.bump(); s.clone() }
+        _ => fail std.Malformed { at: r.i },
+    }
+}
+
+fn Reader.value(mut r: Reader) -> Val fails { std.Malformed } {
+    match r.peek() {
+        Option.Some(Tok.Str(s)) => { r.bump(); Val.Text(s.clone()) }
+        Option.Some(Tok.Ident(s)) => {
+            r.bump()
+            if r.eat_punct(123) { Val.Node(r.node_after_tag(s.clone())?) } else { Val.Sym(s.clone()) }
+        }
+        Option.Some(Tok.Punct(91)) => {
+            r.bump()
+            let items = Vec.new<Val>()
+            loop (done: bool = false) {
+                if done { break }
+                if r.eat_punct(93) { break }
+                items.push(r.value()?)
+                let _ = r.eat_punct(44)
+                continue(false)
+            }
+            Val.List(items)
+        }
+        _ => fail std.Malformed { at: r.i },
+    }
+}
+
+fn Reader.node_after_tag(mut r: Reader, move tag: str) -> Node fails { std.Malformed } {
+    let fields = Vec.new<Field>()
+    loop (done: bool = false) {
+        if done { break }
+        if r.eat_punct(125) { break }
+        if r.i >= r.toks.len() { fail std.Malformed { at: r.i } }
+        let key = r.expect_ident()?
+        if !r.eat_punct(58) { fail std.Malformed { at: r.i } }
+        let value = r.value()?
+        fields.push(Field { key, value })
+        let _ = r.eat_punct(44)
+        continue(false)
+    }
+    Node { tag, fields }
+}
+
+/// Parses a whole manifest or lockfile; the top-level node is returned.
+pub fn parse(src: str) -> Node fails { std.Malformed } {
+    let r = Reader.new(tokenize(src)?)
+    let tag = r.expect_ident()?
+    if !r.eat_punct(123) { fail std.Malformed { at: r.i } }
+    r.node_after_tag(move tag)?
+}
+
+pub fn Node.field(n: Node, key: str) -> Option<Val> {
+    for f in n.fields {
+        if f.key == key { return Option.Some(f.value.clone()) }
+    }
+    Option.None
+}
+
+pub fn Node.has(n: Node, key: str) -> bool {
+    n.field(key).is_some()
+}
+
+pub fn Node.nodes(n: Node, key: str) -> Vec<Node> {
+    let out = Vec.new<Node>()
+    match n.field(key) {
+        Option.Some(Val.List(items)) => {
+            for it in move items {
+                match it {
+                    Val.Node(x) => out.push(x),
+                    _ => {},
+                }
+            }
+        }
+        _ => {},
+    }
+    out
+}
+
+pub fn Node.str_field(n: Node, key: str) -> Option<str> {
+    match n.field(key) {
+        Option.Some(Val.Text(s)) => Option.Some(s),
+        _ => Option.None,
+    }
+}
+
+pub fn Node.sym_field(n: Node, key: str) -> Option<str> {
+    match n.field(key) {
+        Option.Some(Val.Sym(s)) => Option.Some(s),
+        _ => Option.None,
+    }
+}
+
+pub fn Node.node_field(n: Node, key: str) -> Option<Node> {
+    match n.field(key) {
+        Option.Some(Val.Node(x)) => Option.Some(x),
+        _ => Option.None,
+    }
+}
+
+pub fn Node.bool_field(n: Node, key: str) -> bool {
+    match n.field(key) {
+        Option.Some(Val.Sym(s)) => s == "true",
+        _ => false,
+    }
+}
+
+test "literal parses a package manifest" {
+    let n = parse("Package {\n  name: \"app\"\n  deps: [Dep { name: \"x\", source: .Blood }]\n}\n")?
+    assert n.tag == "Package"
+    assert (n.str_field("name") ?? "") == "app"
+    let deps = n.nodes("deps")
+    assert deps.len() == 1
+    assert (deps[0].str_field("name") ?? "") == "x"
+    assert (deps[0].sym_field("source") ?? "") == "Blood"
+}
+
+test "literal parses a git source node and skips comments" {
+    let n = parse("Dep { name: \"x\" source: .Git { url: \"u\", tag: \"v1\" } } // tail")?
+    let src = match n.node_field("source") {
+        Option.Some(x) => x,
+        Option.None => fail std.Malformed { at: 0 },
+    }
+    assert src.tag == "Git"
+    assert (src.str_field("url") ?? "") == "u"
+    assert (src.str_field("tag") ?? "") == "v1"
+}
+
+test "literal rejects garbage" {
+    let r = try { parse("Package [ name: 1 ]")? }
+    assert r.is_err()
+}

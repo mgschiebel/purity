@@ -1,0 +1,5 @@
+namespace r1_source
+
+pub fn ok() -> bool {
+    true
+}

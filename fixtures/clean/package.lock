@@ -1,0 +1,31 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "flow"
+      url: "https://github.com/mgschiebel/flow.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "0123456789abcdef0123456789abcdef01234567"
+      hash: "blake3:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      path: "."
+    }
+    LockedDep {
+      name: "html"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+      hash: "blake3:e81883eccacc6e33d32738ae484c0ca77c5849687976d7fe8bc678f8ce5fa0f7"
+      path: "pkg/html"
+    }
+    LockedDep {
+      name: "http"
+      url: "https://github.com/anomalyco/blood.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.0.25"
+      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+      hash: "blake3:3b9ff866b1360c009a7e267d965ff1ec76434ab76fa3a07d026cbb3b4ef9ee95"
+      path: "pkg/http"
+      deps: ["html"]
+    }
+  ]
+}

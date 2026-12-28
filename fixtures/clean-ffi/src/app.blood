@@ -1,0 +1,5 @@
+namespace clean_ffi
+
+pub fn title() -> str {
+    "clean-ffi"
+}

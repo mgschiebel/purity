@@ -1,0 +1,13 @@
+Lock {
+  deps: [
+    LockedDep {
+      name: "evil"
+      url: "https://github.com/someone-else/evil.git"
+      version: "1.0.0"
+      ref: "refs/tags/v1.0.0"
+      commit: "89abcdef0123456789abcdef0123456789abcdef"
+      hash: "blake3:89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567"
+      path: "."
+    }
+  ]
+}
