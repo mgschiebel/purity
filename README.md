@@ -25,8 +25,8 @@ in [docs/rules.md](docs/rules.md).
 ci/check.sh
 ```
 
-`blood check`, `blood test`, build, a self-check of this repo and every fixture's
-expected exit status. There is no remote CI; this run is the verification
+`blood check`, `blood test`, `blood lint`, build, a self-check of this repo and
+every fixture's expected exit status. There is no remote CI; this run is the verification
 artifact.
 
 ## Layout

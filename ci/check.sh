@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 
 blood check purity
 blood test purity
+blood lint purity
 blood build purity.main -o .blood/purity
 
 expect() { # expect <exit> <dir>
