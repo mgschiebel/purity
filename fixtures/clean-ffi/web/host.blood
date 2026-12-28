@@ -1,0 +1,12 @@
+namespace clean_ffi.web
+
+// The browser host boundary: imports only, no application logic.
+// Mentions of extern in prose stay inert: extern
+extern service Browser {
+    fn post(msg: u64) -> () = "post";
+}
+
+@export("clean_ffi_step")
+pub fn step(dt_ms: u64) -> u64 {
+    dt_ms
+}

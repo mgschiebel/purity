@@ -1,4 +1,4 @@
 Config {
-    allow_ffi: ["ui"]
+    allow_ffi: ["ui", "clean-ffi"]
     allow_files: ["web/boot.js"]
 }

@@ -27,7 +27,7 @@ test "clean fixture passes every rule" {
         assert check_source(dir, cfg).status() == Status.Pass
         assert check_deps(p, cfg).status() == Status.Pass
         assert check_lock(p, cfg).status() == Status.Pass
-        assert check_ffi(p, cfg).status() == Status.Pass
+        assert check_ffi(dir, p, cfg).status() == Status.Pass
     }
 }
 
@@ -37,7 +37,7 @@ test "allowed ffi and generated bootstrap pass" {
         let cfg = load_config(dir)
         let p = load_project(dir)
         assert check_source(dir, cfg).status() == Status.Pass
-        assert check_ffi(p, cfg).status() == Status.Pass
+        assert check_ffi(dir, p, cfg).status() == Status.Pass
     }
 }
 
@@ -83,7 +83,7 @@ test "r4 fixture fails the ffi boundary" {
         let dir = fixture("violating/r4-ffi")
         let cfg = load_config(dir)
         let p = load_project(dir)
-        let c = check_ffi(p, cfg)
+        let c = check_ffi(dir, p, cfg)
         assert c.status() == Status.Fail
         assert c.findings.len() == 3
         assert check_source(dir, cfg).status() == Status.Pass
@@ -116,5 +116,44 @@ test "report outcomes and json" {
         assert json.contains("\"outcome\":\"fail\"")
         assert json.contains("\"rule\":\"R1\"")
         assert json.contains("non-.blood file in deliverable source")
+    }
+}
+
+test "ffi scan finds code and ignores comments and strings" {
+    provide { std.sys.Host } {
+        let src = "namespace a\n\n// extern service in prose\nextern service C {\n    fn t() -> () = \"t\";\n}\n\npub fn f() -> str {\n    \"extern\"\n}\n"
+        let m = scan_ffi(src)
+        assert m.len() == 1
+        assert m[0] == "extern"
+    }
+}
+
+test "ffi scan labels each construct once" {
+    provide { std.sys.Host } {
+        let m = scan_ffi("extern service A {}\n@export(\"x\") pub fn f() -> u64 { 1 }\n@objc_block fn g() -> () {}\nstd.os.Libc.arg(0)\nstd.ffi.Ptr.from_raw(0)\n")
+        assert m.len() == 5
+        assert m.contains("@export")
+        assert m.contains("@objc")
+        assert m.contains("std.ffi")
+        assert !m.contains("@objc_")
+    }
+}
+
+test "ffi scan ignores lookalike identifiers" {
+    provide { std.sys.Host } {
+        assert scan_ffi("fn myextern() -> () {}\nlet x = \"@export\"\n").is_empty()
+    }
+}
+
+test "r4 source fixture fails the ffi boundary" {
+    provide { std.sys.Host } {
+        let dir = fixture("violating/r4-source")
+        let cfg = load_config(dir)
+        let p = load_project(dir)
+        let c = check_ffi(dir, p, cfg)
+        assert c.status() == Status.Fail
+        assert c.findings.len() == 1
+        assert c.findings[0].path == "src/host.blood"
+        assert check_source(dir, cfg).status() == Status.Pass
     }
 }

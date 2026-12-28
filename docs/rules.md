@@ -72,10 +72,17 @@ The decided boundary allows FFI only in official `pkg/ui`'s inert native block
 - `allow_ffi: true` on a declared dependency, a lock entry, or a workspace
   `Grant` fails unless the target dependency is in `Config.allow_ffi`.
 - `allow_callbacks` on a lock entry follows the same rule.
+- **Source inventory.** Every deliverable `.blood` file is scanned for the
+  constructs that reach outside Blood: `extern` (a native symbol), `@export` and
+  `@c_fn` (C-ABI exports), `@objc` (Objective-C interop), `std.os.Libc` (the raw
+  C runtime) and `std.ffi` (the unsafe FFI pointers). Each construct is reported
+  once per file. A hit fails unless the file's **owning package name** is in
+  `Config.allow_ffi` — that is how a browser host (`ui-web`, or a repo's own
+  host package) declares its JS import boundary.
 
-`shortcut:` source text is not scanned for `extern`/`@export` yet; the manifest
-and lockfile declarations are the enforced boundary. Add a source scan when a
-repo starts writing FFI in `.blood` files.
+The scan is textual but not naive: markers inside `//` comments or string
+literals are ignored, and lookalike identifiers (`myextern`, `@exported`) do not
+match. It cannot see through macros because Blood has none.
 
 ## Fixtures
 
@@ -85,11 +92,12 @@ each one:
 | fixture | expected |
 | --- | --- |
 | `clean` | pass, every rule |
-| `clean-ffi` | pass; `allow_ffi` on `ui` and a generated bootstrap allowed |
+| `clean-ffi` | pass; `allow_ffi` on `ui` and its own host package, generated bootstrap allowed |
 | `violating/r1-source` | R1 fail, everything else pass |
 | `violating/r2-url` | R2 fail, everything else pass |
 | `violating/r3-lock` | R3 fail (branch ref, short commit, bad hash, duplicate, drift) |
 | `violating/r4-ffi` | R4 fail (own `ffi:` block, unpermitted `allow_ffi`) |
+| `violating/r4-source` | R4 fail (`extern` and `@export` in source, package not allowlisted) |
 | `blocked/no-lock` | R3 blocked, exit 2 |
 
 ## Local CI

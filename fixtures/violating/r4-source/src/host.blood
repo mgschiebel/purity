@@ -1,0 +1,10 @@
+namespace r4_source
+
+extern service Clock {
+    fn tick_ms(ms: u64) -> () = "tick_ms";
+}
+
+@export("r4_tick")
+pub fn tick(n: u64) -> u64 {
+    n
+}

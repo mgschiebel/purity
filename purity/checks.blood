@@ -20,9 +20,14 @@ pub struct Loaded {
     node: Node
 }
 
+pub struct Member {
+    dir: str
+    name: str
+}
+
 pub struct Project {
     root: str
-    members: Vec<str>
+    members: Vec<Member>
     deps: Vec<DepDecl>
     ffi_decls: Vec<str>
     grant_ffi: Vec<str>
@@ -134,7 +139,7 @@ fn collect_deps(m: Node, origin: str, mut out: Vec<DepDecl>) {
 pub fn load_project(root: str) -> Project needs { std.sys.Fs } {
     let ws = load_literal(std.path.join(root, "workspace.blood"))
     let pkg = load_literal(std.path.join(root, "package.blood"))
-    let members = Vec.new<str>()
+    let members = Vec.new<Member>()
     let dirs = Vec.new<str>()
     let blocked = ""
     if ws.present {
@@ -143,11 +148,21 @@ pub fn load_project(root: str) -> Project needs { std.sys.Fs } {
         } else {
             let pats = strings(ws.node, "members")
             if pats.is_empty() { blocked = "workspace.blood lists no members" }
-            for m in move pats { expand_pattern(root, m, mut members) }
-            for m in members { dirs.push(std.path.join(root, m)) }
+            let rels = Vec.new<str>()
+            for m in move pats { expand_pattern(root, m, mut rels) }
+            for rel in rels {
+                let dir = std.path.join(root, rel)
+                dirs.push(dir.clone())
+                members.push(Member { name: member_name(dir), dir })
+            }
         }
     } else if pkg.present {
-        if !pkg.ok { blocked = "package.blood does not parse" } else { dirs.push(root.clone()) }
+        if !pkg.ok {
+            blocked = "package.blood does not parse"
+        } else {
+            dirs.push(root.clone())
+            members.push(Member { dir: root.clone(), name: pkg.node.str_field("name") ?? "" })
+        }
     } else {
         blocked = "no package.blood or workspace.blood"
     }
@@ -243,9 +258,14 @@ fn manifest_label(p: Project, origin: str) -> str {
 
 fn is_member(p: Project, abs: str) -> bool {
     for m in p.members {
-        if std.path.normalize(std.path.join(p.root, m)) == abs { return true }
+        if std.path.normalize(m.dir) == abs { return true }
     }
     false
+}
+
+fn member_name(dir: str) -> str needs { std.sys.Fs } {
+    let m = load_literal(std.path.join(dir, "package.blood"))
+    if m.ok { m.node.str_field("name") ?? "" } else { "" }
 }
 
 pub fn check_source(root: str, cfg: Config) -> Check needs { std.sys.Fs } {
@@ -350,7 +370,119 @@ pub fn check_lock(p: Project, cfg: Config) -> Check {
     c
 }
 
-pub fn check_ffi(p: Project, cfg: Config) -> Check {
+// Source-level FFI markers. Each one means the file reaches outside Blood:
+// a native symbol (`extern service`), a C-ABI export (`@export`, `@c_fn`),
+// Objective-C interop (`@objc`), the raw C runtime (`std.os.Libc`) or the
+// unsafe FFI pointers (`std.ffi`).
+fn ffi_markers() -> [str; 4] {
+    ["extern", "@export", "@c_fn", "std.os.Libc"]
+}
+
+fn ffi_prefixes() -> [str; 2] {
+    ["@objc", "std.ffi"]
+}
+
+fn word_char(c: u8) -> bool {
+    (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+}
+
+fn token_at(src: str, p: u64, len: u64) -> bool {
+    let before_ok = p == 0 || !word_char(src.byte(p - 1))
+    let after = p + len
+    let after_ok = after >= src.len() || !word_char(src.byte(after))
+    before_ok && after_ok
+}
+
+fn prefix_at(src: str, p: u64, len: u64) -> bool {
+    let before_ok = p == 0 || !word_char(src.byte(p - 1))
+    let after = p + len
+    let after_ok = after >= src.len() || src.byte(after) == 95 || src.byte(after) == 46
+    before_ok && after_ok
+}
+
+// A marker inside a line comment or a string literal is text, not code.
+fn text_at(src: str, pos: u64) -> bool {
+    let start = loop (i: u64 = pos) {
+        if i == 0 { break i }
+        if src.byte(i - 1) == 10 { break i }
+        continue(i - 1)
+    }
+    loop (i: u64 = start, in_str: bool = false, comment: bool = false) {
+        if i >= pos { break comment || in_str }
+        let c = src.byte(i)
+        if comment { continue(i + 1, in_str, comment) }
+        if in_str {
+            if c == 92 { continue(i + 2, in_str, comment) }
+            if c == 34 { continue(i + 1, false, comment) }
+            continue(i + 1, in_str, comment)
+        }
+        if c == 34 { continue(i + 1, true, comment) }
+        if c == 47 && i + 1 < src.len() && src.byte(i + 1) == 47 { continue(i + 2, in_str, true) }
+        continue(i + 1, in_str, comment)
+    }
+}
+
+fn find_code(src: str, m: str, prefix: bool) -> bool {
+    loop (i: u64 = 0) {
+        if i >= src.len() { break false }
+        let p = match try { src.find_from(m, i)? } {
+            .Ok(p) => p,
+            .Err(_) => break false,
+        }
+        let at = if prefix { prefix_at(src, p, m.len()) } else { token_at(src, p, m.len()) }
+        if at && !text_at(src, p) { break true }
+        continue(p + 1)
+    }
+}
+
+/// FFI constructs found in one source file, each reported once.
+pub fn scan_ffi(src: str) -> Vec<str> {
+    let found = Vec.new<str>()
+    for m in ffi_markers() {
+        if find_code(src, m, false) { found.push(m.clone()) }
+    }
+    for m in ffi_prefixes() {
+        if find_code(src, m, true) { found.push(m.clone()) }
+    }
+    found
+}
+
+fn owner_name(p: Project, file: str) -> str {
+    let best = ""
+    let best_len: u64 = 0
+    for m in p.members {
+        if file.starts_with("${m.dir}/") && m.dir.len() >= best_len {
+            best = m.name.clone()
+            best_len = m.dir.len()
+        }
+    }
+    best
+}
+
+fn scan_sources(root: str, p: Project, cfg: Config, mut c: Check) needs { std.sys.Fs } {
+    let entries = match try { std.fs_ops.walk_dir(root)? } {
+        .Ok(e) => e,
+        .Err(_) => {
+            c.block("", "cannot walk $root")
+            return
+        }
+    }
+    for e in entries {
+        if e.is_dir { continue }
+        let rel = std.path.relative(root, e.path)
+        if cfg.ignored(rel) || infra(rel) { continue }
+        if !rel.ends_with(".blood") { continue }
+        let src = read_text_or(e.path.clone(), "")
+        let marks = scan_ffi(src)
+        if marks.is_empty() { continue }
+        let owner = owner_name(p, e.path.clone())
+        if cfg.ffi_allowed(owner) { continue }
+        let list = std.text.join(marks, ", ")
+        c.fail(rel.clone(), "source FFI not permitted (${owner}): $list")
+    }
+}
+
+pub fn check_ffi(root: str, p: Project, cfg: Config) -> Check needs { std.sys.Fs } {
     let c = Check.new("R4", "ffi boundary")
     for n in p.ffi_decls {
         if !cfg.ffi_allowed(n) {
@@ -378,5 +510,6 @@ pub fn check_ffi(p: Project, cfg: Config) -> Check {
             }
         }
     }
+    scan_sources(root, p, cfg, mut c)
     c
 }

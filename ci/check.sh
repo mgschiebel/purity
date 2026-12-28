@@ -28,6 +28,7 @@ expect 1 fixtures/violating/r1-source
 expect 1 fixtures/violating/r2-url
 expect 1 fixtures/violating/r3-lock
 expect 1 fixtures/violating/r4-ffi
+expect 1 fixtures/violating/r4-source
 expect 2 fixtures/blocked/no-lock
 
 echo "ok: purity local CI"
