@@ -64,9 +64,14 @@ pub fn Config.ffi_allowed(c: Config, name: str) -> bool {
     false
 }
 
+/// A file, a path suffix, or a directory prefix (an entry ending in `/`).
 pub fn Config.file_allowed(c: Config, rel: str) -> bool {
     for f in c.allow_files {
-        if rel == f || rel.ends_with("/$f") { return true }
+        if f.ends_with("/") {
+            if rel.starts_with(f) { return true }
+        } else if rel == f || rel.ends_with("/$f") {
+            return true
+        }
     }
     false
 }
@@ -101,5 +106,8 @@ test "config parses overrides" {
     assert c.url_allowed("https://github.com/mgschiebel/flow.git")
     assert c.url_allowed("https://github.com/anomalyco/blood.git")
     assert c.file_allowed("app/web/boot.js")
+    let d = parse("Config {\n  allow_files: [\"catalog/\"]\n}\n")?
+    assert Config.from_node(d).file_allowed("catalog/starter.json")
+    assert !Config.from_node(d).file_allowed("src/app.blood")
     assert c.ignored("fixtures/x/package.blood")
 }

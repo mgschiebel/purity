@@ -216,6 +216,8 @@ fn infra(rel: str) -> bool {
     let exact = [
         "README.md"
         "LICENSE"
+        "NOTICE"
+        "NOTICE.md"
         "AGENTS.md"
         ".gitignore"
         ".gitattributes"

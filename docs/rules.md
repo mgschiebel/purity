@@ -19,7 +19,7 @@ Config {
     allow_urls: ["https://github.com/anomalyco/blood.git"]  // replaces the default
     allow_owners: ["https://github.com/mgschiebel/"]        // url prefixes
     allow_ffi: ["ui"]                                       // dep names allowed FFI
-    allow_files: ["web/boot.js"]                            // generated artifacts
+    allow_files: ["web/boot.js", "catalog/"]                // non-code deliverable files
     ignore: ["fixtures/"]                                   // path prefixes, not deliverable
 }
 ```
@@ -30,11 +30,13 @@ Every file in the deliverable is `.blood`. A non-`.blood` file fails unless it
 is one of:
 
 - **infrastructure**, matched by basename anywhere or by prefix: `README.md`,
-  `LICENSE`, `AGENTS.md`, `.gitignore`, `.gitattributes`, `package.lock`,
+  `LICENSE`, `NOTICE`, `AGENTS.md`, `.gitignore`, `.gitattributes`, `package.lock`,
   `purity.config.blood`; `docs/`, `.github/`, `ci/`, `deploy/`, `k8s/`.
 - **ignored** by `Config.ignore` (paths the repo declares not deliverable).
-- **a declared generated artifact** in `Config.allow_files`, e.g. the
-  WebAssembly loader bootstrap.
+- **a declared non-code deliverable file** in `Config.allow_files`: a path, a
+  path suffix, or a directory prefix ending in `/`. This covers a generated
+  artifact (the WebAssembly loader bootstrap) and deliverable data (a control
+  catalog, golden test bundles).
 
 `.blood/` and `target/` (build output) and `.git/` are always skipped.
 
