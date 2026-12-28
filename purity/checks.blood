@@ -277,7 +277,7 @@ fn member_name(dir: str) -> str needs { std.sys.Fs } {
     if m.ok { m.node.str_field("name") ?? "" } else { "" }
 }
 
-pub fn check_source(root: str, cfg: Config) -> Check needs { std.sys.Fs } {
+pub fn check_source(root: str, p: Project, cfg: Config) -> Check needs { std.sys.Fs } {
     let c = Check.new("R1", "source purity")
     let entries = match try { std.fs_ops.walk_dir(root)? } {
         .Ok(e) => e,
@@ -289,10 +289,20 @@ pub fn check_source(root: str, cfg: Config) -> Check needs { std.sys.Fs } {
     for e in entries {
         if e.is_dir { continue }
         let rel = std.path.relative(root, e.path)
-        if cfg.ignored(rel) { continue }
+        // An exemption must never hide a workspace member's own source or tests;
+        // fixture and data trees outside the members may still be whitelisted.
+        if cfg.ignored(rel) || cfg.file_allowed(rel) {
+            if rel.ends_with(".blood") {
+                let owner = owner_name(p, e.path.clone())
+                if !owner.is_empty() {
+                    let ex = cfg.exemption(rel)
+                    c.fail(rel.clone(), "config exemption '$ex' hides .blood source in package ${owner}")
+                }
+            }
+            continue
+        }
         if infra(rel) { continue }
         if rel.ends_with(".blood") { continue }
-        if cfg.file_allowed(rel) { continue }
         c.fail(rel.clone(), "non-.blood file in deliverable source")
     }
     c

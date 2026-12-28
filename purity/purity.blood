@@ -29,7 +29,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std
     let project = load_project(target)
     let checks = Vec.new<Check>()
     if project.blocked.is_empty() {
-        checks.push(check_source(target, cfg))
+        checks.push(check_source(target, project, cfg))
         checks.push(check_deps(project, cfg))
         checks.push(check_lock(project, cfg))
         checks.push(check_ffi(target, project, cfg))

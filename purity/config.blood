@@ -65,13 +65,17 @@ pub fn Config.ffi_allowed(c: Config, name: str) -> bool {
 }
 
 /// A file, a path suffix, or a directory prefix (an entry ending in `/`).
+fn entry_matches(f: str, rel: str) -> bool {
+    if f.ends_with("/") {
+        rel.starts_with(f)
+    } else {
+        rel == f || rel.ends_with("/$f")
+    }
+}
+
 pub fn Config.file_allowed(c: Config, rel: str) -> bool {
     for f in c.allow_files {
-        if f.ends_with("/") {
-            if rel.starts_with(f) { return true }
-        } else if rel == f || rel.ends_with("/$f") {
-            return true
-        }
+        if entry_matches(f, rel) { return true }
     }
     false
 }
@@ -82,6 +86,17 @@ pub fn Config.ignored(c: Config, rel: str) -> bool {
         if rel.starts_with(p) { return true }
     }
     false
+}
+
+/// The config entry that exempts `rel`, or "" when none does.
+pub fn Config.exemption(c: Config, rel: str) -> str {
+    for p in c.ignore {
+        if rel.starts_with(p) { return p.clone() }
+    }
+    for f in c.allow_files {
+        if entry_matches(f, rel) { return f.clone() }
+    }
+    ""
 }
 
 pub fn load_config(root: str) -> Config needs { std.sys.Fs } {

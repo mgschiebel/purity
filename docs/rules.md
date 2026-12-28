@@ -33,6 +33,12 @@ is one of:
   `LICENSE`, `NOTICE`, `AGENTS.md`, `.gitignore`, `.gitattributes`, `package.lock`,
   `purity.config.blood`; `docs/`, `.github/`, `ci/`, `deploy/`, `k8s/`.
 - **ignored** by `Config.ignore` (paths the repo declares not deliverable).
+
+An `ignore` or `allow_files` entry may not hide a workspace member's own source or
+tests: if it exempts a `.blood` file inside a member package, R1 fails and names
+the entry. Fixture and data trees *outside* the workspace members may still be
+whitelisted — that is the supported way to keep generated or sample `.blood`
+trees out of the deliverable.
 - **a declared non-code deliverable file** in `Config.allow_files`: a path, a
   path suffix, or a directory prefix ending in `/`. This covers a generated
   artifact (the WebAssembly loader bootstrap) and deliverable data (a control
@@ -94,6 +100,8 @@ each one:
 | fixture | expected |
 | --- | --- |
 | `clean` | pass, every rule |
+| `clean-exempt` | pass; `ignore` covers a fixture tree outside the members |
+| `violating/r1-exempt` | R1 fail (exemption hides `.blood` source inside a member) |
 | `clean-ws` | pass; `members: ["pkg/*"]` glob and a `.Path` dep on a sibling member |
 | `clean-ws-glob` | pass; `members: ["pkg/**"]` reaches `pkg/deep/app` but not `outside/other` |
 | `violating/r2-path` | R2 fail (`.Path` dep outside the workspace) |

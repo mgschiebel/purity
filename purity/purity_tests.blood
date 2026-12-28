@@ -24,7 +24,7 @@ test "clean fixture passes every rule" {
         let cfg = load_config(dir)
         let p = load_project(dir)
         assert p.blocked.is_empty()
-        assert check_source(dir, cfg).status() == Status.Pass
+        assert check_source(dir, p, cfg).status() == Status.Pass
         assert check_deps(p, cfg).status() == Status.Pass
         assert check_lock(p, cfg).status() == Status.Pass
         assert check_ffi(dir, p, cfg).status() == Status.Pass
@@ -36,7 +36,7 @@ test "allowed ffi and generated bootstrap pass" {
         let dir = fixture("clean-ffi")
         let cfg = load_config(dir)
         let p = load_project(dir)
-        assert check_source(dir, cfg).status() == Status.Pass
+        assert check_source(dir, p, cfg).status() == Status.Pass
         assert check_ffi(dir, p, cfg).status() == Status.Pass
     }
 }
@@ -46,7 +46,7 @@ test "r1 fixture fails only source purity" {
         let dir = fixture("violating/r1-source")
         let cfg = load_config(dir)
         let p = load_project(dir)
-        let c = check_source(dir, cfg)
+        let c = check_source(dir, p, cfg)
         assert c.status() == Status.Fail
         assert c.findings.len() == 1
         assert c.findings[0].path == "src/helper.rs"
@@ -60,7 +60,7 @@ test "r2 fixture fails only the allowlist" {
         let dir = fixture("violating/r2-url")
         let cfg = load_config(dir)
         let p = load_project(dir)
-        assert check_source(dir, cfg).status() == Status.Pass
+        assert check_source(dir, p, cfg).status() == Status.Pass
         assert check_deps(p, cfg).status() == Status.Fail
         assert check_lock(p, cfg).status() == Status.Pass
     }
@@ -86,7 +86,7 @@ test "r4 fixture fails the ffi boundary" {
         let c = check_ffi(dir, p, cfg)
         assert c.status() == Status.Fail
         assert c.findings.len() == 3
-        assert check_source(dir, cfg).status() == Status.Pass
+        assert check_source(dir, p, cfg).status() == Status.Pass
     }
 }
 
@@ -106,7 +106,7 @@ test "report outcomes and json" {
         let cfg = load_config(dir)
         let p = load_project(dir)
         let checks = Vec.new<Check>()
-        checks.push(check_source(dir, cfg))
+        checks.push(check_source(dir, p, cfg))
         checks.push(check_deps(p, cfg))
         let r = Report { target: "fixture", checks }
         assert Report.status(r) == Status.Fail
@@ -154,7 +154,7 @@ test "r4 source fixture fails the ffi boundary" {
         assert c.status() == Status.Fail
         assert c.findings.len() == 1
         assert c.findings[0].path == "src/host.blood"
-        assert check_source(dir, cfg).status() == Status.Pass
+        assert check_source(dir, p, cfg).status() == Status.Pass
     }
 }
 
@@ -165,7 +165,7 @@ test "workspace glob and path dependency pass" {
         let p = load_project(dir)
         assert p.blocked.is_empty()
         assert p.members.len() == 2
-        assert check_source(dir, cfg).status() == Status.Pass
+        assert check_source(dir, p, cfg).status() == Status.Pass
         assert check_deps(p, cfg).status() == Status.Pass
         assert check_lock(p, cfg).status() == Status.Pass
     }
@@ -188,5 +188,28 @@ test "r2 path fixture fails outside the workspace" {
         assert c.status() == Status.Fail
         assert c.findings.len() == 1
         assert c.findings[0].path == "package.blood"
+    }
+}
+
+test "exemption hiding member source fails" {
+    provide { std.sys.Host } {
+        let dir = fixture("violating/r1-exempt")
+        let p = load_project(dir)
+        let c = check_source(dir, p, load_config(dir))
+        assert c.status() == Status.Fail
+        assert c.findings.len() == 1
+        assert c.findings[0].path == "app/src/app.blood"
+        assert c.findings[0].message.contains("hides .blood source in package app")
+    }
+}
+
+test "exemption outside the members still passes" {
+    provide { std.sys.Host } {
+        let dir = fixture("clean-exempt")
+        let p = load_project(dir)
+        let c = check_source(dir, p, load_config(dir))
+        assert p.members.len() == 1
+        assert c.status() == Status.Pass
+        assert c.findings.is_empty()
     }
 }
