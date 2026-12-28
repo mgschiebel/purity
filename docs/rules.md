@@ -24,6 +24,20 @@ Config {
 }
 ```
 
+The config file is Blood syntax but not a Blood item, so a repo whose
+`package.blood` sits at the repo root must list it under `unloaded`, or
+`blood check` refuses it as an unsupported item:
+
+```blood
+Package {
+    name: "app"
+    unloaded: ["purity.config.blood"]
+}
+```
+
+A workspace root needs nothing: `workspace.blood` does not compile stray files,
+so `purity.config.blood` sits beside the members untouched.
+
 ## R1 — source purity
 
 Every file in the deliverable is `.blood`. A non-`.blood` file fails unless it
