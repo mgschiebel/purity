@@ -51,7 +51,7 @@ fn load_literal(path: str) -> Loaded needs { std.sys.Fs } {
 fn expand_pattern(root: str, pat: str, mut out: Vec<str>) needs { std.sys.Fs } {
     if pat.ends_with("/*") {
         let parent = pat[0..pat.len() - 2].clone()
-        let entries = std.sys.Fs.list(std.path.join(root, parent.clone())) ?? return
+        let entries = std.sys.Fs.list(std.path.join(root, parent)) ?? return
         for e in entries {
             if e.kind == std.sys.FileKind.Dir { out.push("$parent/${e.name}") }
         }
@@ -144,7 +144,7 @@ pub fn load_project(root: str) -> Project needs { std.sys.Fs } {
             let pats = strings(ws.node, "members")
             if pats.is_empty() { blocked = "workspace.blood lists no members" }
             for m in move pats { expand_pattern(root, m, mut members) }
-            for m in members { dirs.push(std.path.join(root, m.clone())) }
+            for m in members { dirs.push(std.path.join(root, m)) }
         }
     } else if pkg.present {
         if !pkg.ok { blocked = "package.blood does not parse" } else { dirs.push(root.clone()) }
@@ -157,7 +157,7 @@ pub fn load_project(root: str) -> Project needs { std.sys.Fs } {
     for d in dirs {
         let m = load_literal(std.path.join(d, "package.blood"))
         if !m.ok { continue }
-        collect_deps(m.node, d.clone(), mut deps)
+        collect_deps(m.node, d, mut deps)
         if m.node.has("ffi") { ffi_decls.push(m.node.str_field("name") ?? d.clone()) }
     }
 
@@ -243,7 +243,7 @@ fn manifest_label(p: Project, origin: str) -> str {
 
 fn is_member(p: Project, abs: str) -> bool {
     for m in p.members {
-        if std.path.normalize(std.path.join(p.root, m.clone())) == abs { return true }
+        if std.path.normalize(std.path.join(p.root, m)) == abs { return true }
     }
     false
 }
@@ -260,10 +260,10 @@ pub fn check_source(root: str, cfg: Config) -> Check needs { std.sys.Fs } {
     for e in entries {
         if e.is_dir { continue }
         let rel = std.path.relative(root, e.path)
-        if cfg.ignored(rel.clone()) { continue }
-        if infra(rel.clone()) { continue }
+        if cfg.ignored(rel) { continue }
+        if infra(rel) { continue }
         if rel.ends_with(".blood") { continue }
-        if cfg.file_allowed(rel.clone()) { continue }
+        if cfg.file_allowed(rel) { continue }
         c.fail(rel.clone(), "non-.blood file in deliverable source")
     }
     c
@@ -275,27 +275,27 @@ pub fn check_deps(p: Project, cfg: Config) -> Check {
         if d.kind == "official" { continue }
         if d.kind == "member" { continue }
         if d.kind == "path" {
-            let abs = std.path.normalize(std.path.join(d.origin.clone(), d.path.clone()))
-            if !is_member(p, abs.clone()) {
-                c.fail(manifest_label(p, d.origin.clone()), "${d.name}: path dependency outside the workspace: ${d.path}")
+            let abs = std.path.normalize(std.path.join(d.origin, d.path))
+            if !is_member(p, abs) {
+                c.fail(manifest_label(p, d.origin), "${d.name}: path dependency outside the workspace: ${d.path}")
             }
             continue
         }
         if d.kind == "git" {
             if d.ref_kind == "branch" {
-                c.fail(manifest_label(p, d.origin.clone()), "${d.name}: branch dependency is not pinned")
+                c.fail(manifest_label(p, d.origin), "${d.name}: branch dependency is not pinned")
             } else if d.ref_kind == "" {
-                c.fail(manifest_label(p, d.origin.clone()), "${d.name}: git dependency without tag or rev")
+                c.fail(manifest_label(p, d.origin), "${d.name}: git dependency without tag or rev")
             }
-            if !cfg.url_allowed(d.url.clone()) {
-                c.fail(manifest_label(p, d.origin.clone()), "${d.name}: url outside allowlist: ${d.url}")
+            if !cfg.url_allowed(d.url) {
+                c.fail(manifest_label(p, d.origin), "${d.name}: url outside allowlist: ${d.url}")
             }
         }
     }
     if p.lock.ok {
         for l in p.lock.node.nodes("deps") {
             let url = l.str_field("url") ?? ""
-            if !cfg.url_allowed(url.clone()) {
+            if !cfg.url_allowed(url) {
                 let name = l.str_field("name") ?? ""
                 c.fail("package.lock", "${name}: url outside allowlist: ${url}")
             }
@@ -321,7 +321,7 @@ pub fn check_lock(p: Project, cfg: Config) -> Check {
     let names = Vec.new<str>()
     for l in p.lock.node.nodes("deps") {
         let name = l.str_field("name") ?? ""
-        if names.contains(name.clone()) { c.fail("package.lock", "duplicate entry: ${name}") }
+        if names.contains(name) { c.fail("package.lock", "duplicate entry: ${name}") }
         names.push(name.clone())
         if !hex40(l.str_field("commit") ?? "") {
             c.fail("package.lock", "${name}: commit is not a 40-hex SHA")
@@ -335,7 +335,7 @@ pub fn check_lock(p: Project, cfg: Config) -> Check {
         }
         match l.str_field("ref") {
             Option.Some(r) => {
-                if !(r.starts_with("refs/tags/v") || hex40(r.clone())) {
+                if !(r.starts_with("refs/tags/v") || hex40(r)) {
                     c.fail("package.lock", "${name}: ref is not a release tag or commit: ${r}")
                 }
             }
@@ -343,8 +343,8 @@ pub fn check_lock(p: Project, cfg: Config) -> Check {
         }
     }
     for d in p.deps {
-        if d.kind == "git" && !names.contains(d.name.clone()) {
-            c.fail("package.lock", "${d.name}: declared in ${manifest_label(p, d.origin.clone())} but not locked")
+        if d.kind == "git" && !names.contains(d.name) {
+            c.fail("package.lock", "${d.name}: declared in ${manifest_label(p, d.origin)} but not locked")
         }
     }
     c
@@ -353,27 +353,27 @@ pub fn check_lock(p: Project, cfg: Config) -> Check {
 pub fn check_ffi(p: Project, cfg: Config) -> Check {
     let c = Check.new("R4", "ffi boundary")
     for n in p.ffi_decls {
-        if !cfg.ffi_allowed(n.clone()) {
+        if !cfg.ffi_allowed(n) {
             c.fail("package.blood", "${n}: declares ffi: Ffi {} in own source")
         }
     }
     for g in p.grant_ffi {
-        if !cfg.ffi_allowed(g.clone()) {
+        if !cfg.ffi_allowed(g) {
             c.fail("workspace.blood", "grant allows ffi to ${g}")
         }
     }
     for d in p.deps {
-        if d.allow_ffi && !cfg.ffi_allowed(d.name.clone()) {
-            c.fail(manifest_label(p, d.origin.clone()), "${d.name}: allow_ffi not permitted")
+        if d.allow_ffi && !cfg.ffi_allowed(d.name) {
+            c.fail(manifest_label(p, d.origin), "${d.name}: allow_ffi not permitted")
         }
     }
     if p.lock.ok {
         for l in p.lock.node.nodes("deps") {
             let name = l.str_field("name") ?? ""
-            if l.bool_field("allow_ffi") && !cfg.ffi_allowed(name.clone()) {
+            if l.bool_field("allow_ffi") && !cfg.ffi_allowed(name) {
                 c.fail("package.lock", "${name}: allow_ffi not permitted")
             }
-            if l.has("allow_callbacks") && !cfg.ffi_allowed(name.clone()) {
+            if l.has("allow_callbacks") && !cfg.ffi_allowed(name) {
                 c.fail("package.lock", "${name}: allow_callbacks not permitted")
             }
         }

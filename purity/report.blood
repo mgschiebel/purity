@@ -2,7 +2,7 @@ namespace purity
 
 // Outcomes: pass (nothing found), fail (a rule was broken), blocked (the rule
 // could not be evaluated, e.g. a missing or unparsable lockfile).
-@derive(Eq, Show)
+@derive(Copy, Eq, Show)
 pub enum Status {
     Pass
     Fail

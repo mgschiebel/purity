@@ -6,8 +6,8 @@ namespace purity
 fn find_root() -> str needs { std.sys.Env, std.sys.Fs } {
     let start = std.sys.Env.var("PWD") ?? "."
     loop (d: str = start) {
-        if (std.sys.Fs.exists(std.path.join(d.clone(), "workspace.blood")) ?? false) { break d }
-        match try { std.path.parent(d.clone())? } {
+        if (std.sys.Fs.exists(std.path.join(d, "workspace.blood")) ?? false) { break d }
+        match try { std.path.parent(d)? } {
             .Ok(up) => if up == d { break d } else { continue(up) },
             .Err(_) => break d,
         }
@@ -21,10 +21,10 @@ fn fixture(name: str) -> str needs { std.sys.Env, std.sys.Fs } {
 test "clean fixture passes every rule" {
     provide { std.sys.Host } {
         let dir = fixture("clean")
-        let cfg = load_config(dir.clone())
-        let p = load_project(dir.clone())
+        let cfg = load_config(dir)
+        let p = load_project(dir)
         assert p.blocked.is_empty()
-        assert check_source(dir.clone(), cfg).status() == Status.Pass
+        assert check_source(dir, cfg).status() == Status.Pass
         assert check_deps(p, cfg).status() == Status.Pass
         assert check_lock(p, cfg).status() == Status.Pass
         assert check_ffi(p, cfg).status() == Status.Pass
@@ -34,9 +34,9 @@ test "clean fixture passes every rule" {
 test "allowed ffi and generated bootstrap pass" {
     provide { std.sys.Host } {
         let dir = fixture("clean-ffi")
-        let cfg = load_config(dir.clone())
-        let p = load_project(dir.clone())
-        assert check_source(dir.clone(), cfg).status() == Status.Pass
+        let cfg = load_config(dir)
+        let p = load_project(dir)
+        assert check_source(dir, cfg).status() == Status.Pass
         assert check_ffi(p, cfg).status() == Status.Pass
     }
 }
@@ -44,9 +44,9 @@ test "allowed ffi and generated bootstrap pass" {
 test "r1 fixture fails only source purity" {
     provide { std.sys.Host } {
         let dir = fixture("violating/r1-source")
-        let cfg = load_config(dir.clone())
-        let p = load_project(dir.clone())
-        let c = check_source(dir.clone(), cfg)
+        let cfg = load_config(dir)
+        let p = load_project(dir)
+        let c = check_source(dir, cfg)
         assert c.status() == Status.Fail
         assert c.findings.len() == 1
         assert c.findings[0].path == "src/helper.rs"
@@ -58,9 +58,9 @@ test "r1 fixture fails only source purity" {
 test "r2 fixture fails only the allowlist" {
     provide { std.sys.Host } {
         let dir = fixture("violating/r2-url")
-        let cfg = load_config(dir.clone())
-        let p = load_project(dir.clone())
-        assert check_source(dir.clone(), cfg).status() == Status.Pass
+        let cfg = load_config(dir)
+        let p = load_project(dir)
+        assert check_source(dir, cfg).status() == Status.Pass
         assert check_deps(p, cfg).status() == Status.Fail
         assert check_lock(p, cfg).status() == Status.Pass
     }
@@ -69,8 +69,8 @@ test "r2 fixture fails only the allowlist" {
 test "r3 fixture fails lockfile policy" {
     provide { std.sys.Host } {
         let dir = fixture("violating/r3-lock")
-        let cfg = load_config(dir.clone())
-        let p = load_project(dir.clone())
+        let cfg = load_config(dir)
+        let p = load_project(dir)
         let c = check_lock(p, cfg)
         assert c.status() == Status.Fail
         assert c.findings.len() == 5
@@ -81,20 +81,20 @@ test "r3 fixture fails lockfile policy" {
 test "r4 fixture fails the ffi boundary" {
     provide { std.sys.Host } {
         let dir = fixture("violating/r4-ffi")
-        let cfg = load_config(dir.clone())
-        let p = load_project(dir.clone())
+        let cfg = load_config(dir)
+        let p = load_project(dir)
         let c = check_ffi(p, cfg)
         assert c.status() == Status.Fail
         assert c.findings.len() == 3
-        assert check_source(dir.clone(), cfg).status() == Status.Pass
+        assert check_source(dir, cfg).status() == Status.Pass
     }
 }
 
 test "missing lockfile blocks instead of failing" {
     provide { std.sys.Host } {
         let dir = fixture("blocked/no-lock")
-        let cfg = load_config(dir.clone())
-        let p = load_project(dir.clone())
+        let cfg = load_config(dir)
+        let p = load_project(dir)
         assert check_lock(p, cfg).status() == Status.Blocked
         assert check_deps(p, cfg).status() == Status.Pass
     }
@@ -103,10 +103,10 @@ test "missing lockfile blocks instead of failing" {
 test "report outcomes and json" {
     provide { std.sys.Host } {
         let dir = fixture("violating/r1-source")
-        let cfg = load_config(dir.clone())
-        let p = load_project(dir.clone())
+        let cfg = load_config(dir)
+        let p = load_project(dir)
         let checks = Vec.new<Check>()
-        checks.push(check_source(dir.clone(), cfg))
+        checks.push(check_source(dir, cfg))
         checks.push(check_deps(p, cfg))
         let r = Report { target: "fixture", checks }
         assert Report.status(r) == Status.Fail

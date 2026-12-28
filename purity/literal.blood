@@ -200,20 +200,6 @@ pub fn Node.str_field(n: Node, key: str) -> Option<str> {
     }
 }
 
-pub fn Node.sym_field(n: Node, key: str) -> Option<str> {
-    match n.field(key) {
-        Option.Some(Val.Sym(s)) => Option.Some(s),
-        _ => Option.None,
-    }
-}
-
-pub fn Node.node_field(n: Node, key: str) -> Option<Node> {
-    match n.field(key) {
-        Option.Some(Val.Node(x)) => Option.Some(x),
-        _ => Option.None,
-    }
-}
-
 pub fn Node.bool_field(n: Node, key: str) -> bool {
     match n.field(key) {
         Option.Some(Val.Sym(s)) => s == "true",
@@ -228,14 +214,17 @@ test "literal parses a package manifest" {
     let deps = n.nodes("deps")
     assert deps.len() == 1
     assert (deps[0].str_field("name") ?? "") == "x"
-    assert (deps[0].sym_field("source") ?? "") == "Blood"
+    match deps[0].field("source") {
+        Option.Some(Val.Sym(s)) => assert s == "Blood",
+        _ => assert false,
+    }
 }
 
 test "literal parses a git source node and skips comments" {
     let n = parse("Dep { name: \"x\" source: .Git { url: \"u\", tag: \"v1\" } } // tail")?
-    let src = match n.node_field("source") {
-        Option.Some(x) => x,
-        Option.None => fail std.Malformed { at: 0 },
+    let src = match n.field("source") {
+        Option.Some(Val.Node(x)) => x,
+        _ => fail std.Malformed { at: 0 },
     }
     assert src.tag == "Git"
     assert (src.str_field("url") ?? "") == "u"
