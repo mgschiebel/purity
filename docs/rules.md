@@ -94,6 +94,9 @@ each one:
 | fixture | expected |
 | --- | --- |
 | `clean` | pass, every rule |
+| `clean-ws` | pass; `members: ["pkg/*"]` glob and a `.Path` dep on a sibling member |
+| `clean-ws-glob` | pass; `members: ["pkg/**"]` reaches `pkg/deep/app` but not `outside/other` |
+| `violating/r2-path` | R2 fail (`.Path` dep outside the workspace) |
 | `clean-ffi` | pass; `allow_ffi` on `ui` and its own host package, generated bootstrap allowed |
 | `violating/r1-source` | R1 fail, everything else pass |
 | `violating/r2-url` | R2 fail, everything else pass |

@@ -24,8 +24,11 @@ expect() { # expect <exit> <dir>
 expect 0 .
 expect 0 fixtures/clean
 expect 0 fixtures/clean-ffi
+expect 0 fixtures/clean-ws
+expect 0 fixtures/clean-ws-glob
 expect 1 fixtures/violating/r1-source
 expect 1 fixtures/violating/r2-url
+expect 1 fixtures/violating/r2-path
 expect 1 fixtures/violating/r3-lock
 expect 1 fixtures/violating/r4-ffi
 expect 1 fixtures/violating/r4-source

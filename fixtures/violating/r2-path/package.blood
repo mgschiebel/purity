@@ -1,0 +1,5 @@
+Package {
+    name: "r2-path"
+    version: "0.1.0"
+    deps: [Dep { name: "lib", source: .Path { path: "../elsewhere" } }]
+}

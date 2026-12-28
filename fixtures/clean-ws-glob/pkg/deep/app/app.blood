@@ -1,0 +1,5 @@
+namespace deepapp
+
+pub fn ok() -> bool {
+    true
+}

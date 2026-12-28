@@ -1,0 +1,5 @@
+namespace lib
+
+pub fn ok() -> bool {
+    true
+}

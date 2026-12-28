@@ -157,3 +157,36 @@ test "r4 source fixture fails the ffi boundary" {
         assert check_source(dir, cfg).status() == Status.Pass
     }
 }
+
+test "workspace glob and path dependency pass" {
+    provide { std.sys.Host } {
+        let dir = fixture("clean-ws")
+        let cfg = load_config(dir)
+        let p = load_project(dir)
+        assert p.blocked.is_empty()
+        assert p.members.len() == 2
+        assert check_source(dir, cfg).status() == Status.Pass
+        assert check_deps(p, cfg).status() == Status.Pass
+        assert check_lock(p, cfg).status() == Status.Pass
+    }
+}
+
+test "double-star glob stays inside its prefix" {
+    provide { std.sys.Host } {
+        let dir = fixture("clean-ws-glob")
+        let p = load_project(dir)
+        assert p.members.len() == 1
+        assert p.members[0].name == "deepapp"
+        assert check_deps(p, load_config(dir)).status() == Status.Pass
+    }
+}
+
+test "r2 path fixture fails outside the workspace" {
+    provide { std.sys.Host } {
+        let dir = fixture("violating/r2-path")
+        let c = check_deps(load_project(dir), load_config(dir))
+        assert c.status() == Status.Fail
+        assert c.findings.len() == 1
+        assert c.findings[0].path == "package.blood"
+    }
+}

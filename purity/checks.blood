@@ -63,11 +63,18 @@ fn expand_pattern(root: str, pat: str, mut out: Vec<str>) needs { std.sys.Fs } {
         return
     }
     if pat.contains("**") {
+        // `pkg/**` means every package below `pkg/`, not every package in the repo.
+        let at = pat.find("**") ?? return
+        let prefix = pat[0..at].clone()
+        let suffix = pat[at + 2..pat.len()].clone()
         let entries = std.fs_ops.walk_dir(root) ?? return
         for e in entries {
-            if e.is_dir && (std.sys.Fs.exists(std.path.join(e.path, "package.blood")) ?? false) {
-                out.push(std.path.relative(root, e.path))
-            }
+            if !e.is_dir { continue }
+            if !(std.sys.Fs.exists(std.path.join(e.path, "package.blood")) ?? false) { continue }
+            let rel = std.path.relative(root, e.path)
+            if !rel.starts_with(prefix) { continue }
+            if !suffix.is_empty() && !rel.ends_with(suffix) { continue }
+            out.push(rel)
         }
         return
     }

@@ -1,0 +1,5 @@
+namespace r2_path
+
+pub fn ok() -> bool {
+    true
+}
